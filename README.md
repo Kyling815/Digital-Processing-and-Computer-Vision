@@ -1,6 +1,6 @@
 # Automatic English Document Scanner Using Classical Computer Vision
 
-Course project for CO3057 — Digital Image Processing and Computer Vision, HCMUT. The program detects a planar document with classical image processing, orders its four corners, estimates a homography, rectifies the page, and produces color, grayscale, and black-and-white scans. It uses no deep learning, OCR, cloud service, or ground truth during inference.
+The program detects a planar document with classical image processing, orders its four corners, estimates a homography, rectifies the page, and produces color, grayscale, and black-and-white scans. It uses no deep learning, OCR, cloud service, or ground truth during inference.
 
 ## Scope and limitations
 
