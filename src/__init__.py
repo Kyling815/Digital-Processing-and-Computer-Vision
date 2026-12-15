@@ -1,0 +1,2 @@
+"""Automatic document scanner package."""
+

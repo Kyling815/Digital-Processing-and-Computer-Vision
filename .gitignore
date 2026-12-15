@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+testDataset/
+data/processed/
+data/manifest.csv
+data/dataset_report.json
+data/dataset_inspection.json
+results/**
+!results/.gitkeep
+
