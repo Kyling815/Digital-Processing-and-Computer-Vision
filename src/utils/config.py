@@ -26,6 +26,13 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "lab_b_kernel": 9,
         "hough": {"max_lines": 35, "max_parallel_pairs": 40, "max_hypotheses": 800, "time_budget_ms": 150.0},
     },
+    "a8": {"weights": {"edge": .40, "contrast": .25, "geometry": .20, "area": .15},
+           "accept_threshold": .70, "minimum_quality_threshold": .50,
+           "replacement_margin": .02, "ambiguity_margin": 0.0, "dedup_iou": .95},
+    "a9": {"top_k": 3, "preliminary_max_dimension": 320,
+           "minimum_boundary_quality": .50, "minimum_document_evidence": .35,
+           "replacement_margin": .08, "max_recovery_passes": 1, "max_recovery_stages": 2,
+           "min_document_for_recovery": .10},
 }
 
 

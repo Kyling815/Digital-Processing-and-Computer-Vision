@@ -33,6 +33,9 @@ class ScanResult:
     candidate_count: int = 0
     rejection_reasons: list[dict] = field(default_factory=list)
     diagnostics: dict = field(default_factory=dict)
+    detection_result: object | None = None
+    stage_runtimes_ms: dict[str, float] = field(default_factory=dict)
+    output_quality: dict = field(default_factory=dict)
 
 
 class DocumentScanner:
@@ -43,39 +46,64 @@ class DocumentScanner:
              variant: str = "A7") -> ScanResult:
         started = perf_counter()
         if image is None or not isinstance(image, np.ndarray) or image.size == 0:
-            return ScanResult(False, "IMAGE_READ_ERROR", "Input image is empty")
+            return ScanResult(False, "INVALID_INPUT" if variant.upper().startswith(("A8","A9")) else "IMAGE_READ_ERROR", "Input image is empty")
         try:
             if detector == "improved":
                 detection = ImprovedDocumentDetector(self.config).detect(image, variant)
+                runtimes = {"detection": detection.processing_time_ms}
+                runtimes.update(detection.diagnostics.get("stage_runtimes_ms", {}))
                 if not detection.success:
-                    return ScanResult(False, detection.reason_code, "No valid document candidate",
+                    return ScanResult(False, detection.reason_code, "No reliable document candidate",
                                       processing_time_ms=(perf_counter()-started)*1000,
                                       debug_images=detection.debug_images, detection_method=detection.method,
                                       confidence=detection.confidence, candidate_count=detection.candidate_count,
-                                      rejection_reasons=detection.rejection_reasons, diagnostics=detection.diagnostics)
+                                      rejection_reasons=detection.rejection_reasons, diagnostics=detection.diagnostics,
+                                      detection_result=detection, stage_runtimes_ms=runtimes)
                 corners = detection.corners
                 debug = detection.debug_images
                 resized = debug["resized"]
-                scale = resized.shape[1] / image.shape[1]
-                corners_small = corners * scale
+                corners_small = corners * np.array([resized.shape[1]/image.shape[1], resized.shape[0]/image.shape[0]])
                 overlay = resized.copy()
                 cv2.polylines(overlay, [corners_small.astype(np.int32)], True, (0, 255, 0), 3)
                 debug["detected_contour"] = overlay
                 try:
-                    corrected, matrix = rectify(image, corners, **self.config["homography"])
+                    rectification_started = perf_counter()
+                    corrected, matrix = rectify(image, corners, **self.config["homography"], robust=variant.upper().startswith(("A8","A9")))
+                    runtimes["rectification"] = (perf_counter()-rectification_started)*1000
                 except (ValueError, np.linalg.LinAlgError, cv2.error) as exc:
-                    return ScanResult(False, "HOMOGRAPHY_FAILED", str(exc), corners=corners,
+                    runtimes["rectification"] = (perf_counter()-rectification_started)*1000
+                    return ScanResult(False, "DEGENERATE_HOMOGRAPHY" if variant.upper().startswith(("A8","A9")) else "HOMOGRAPHY_FAILED", str(exc), corners=corners,
                                       processing_time_ms=(perf_counter()-started)*1000, debug_images=debug,
                                       detection_method=detection.method, confidence=detection.confidence,
-                                      candidate_count=detection.candidate_count, diagnostics=detection.diagnostics)
-                outputs = enhance(corrected, **self.config["enhancement"])
+                                      candidate_count=detection.candidate_count, diagnostics=detection.diagnostics,
+                                      detection_result=detection, stage_runtimes_ms=runtimes)
+                if corrected is None or corrected.size == 0:
+                    return ScanResult(False, "RECTIFICATION_FAILED", "Empty rectified image", corners=corners,
+                                      processing_time_ms=(perf_counter()-started)*1000, detection_result=detection,
+                                      stage_runtimes_ms=runtimes)
+                enhancement_started = perf_counter()
+                try:
+                    outputs = enhance(corrected, **self.config["enhancement"])
+                except Exception as exc:
+                    runtimes["enhancement"] = (perf_counter()-enhancement_started)*1000
+                    return ScanResult(False, "ENHANCEMENT_FAILED", str(exc), corners=corners,
+                                      homography=matrix, processing_time_ms=(perf_counter()-started)*1000,
+                                      detection_result=detection, stage_runtimes_ms=runtimes)
+                runtimes["enhancement"] = (perf_counter()-enhancement_started)*1000
+                gray_out = outputs["grayscale"]
+                quality_started = perf_counter()
+                quality = {"laplacian_variance": float(cv2.Laplacian(gray_out, cv2.CV_64F).var()),
+                           "intensity_std": float(gray_out.std()),
+                           "binary_foreground_fraction": float(np.mean(outputs["binary"] < 128))}
+                runtimes["output_quality_assessment"] = (perf_counter()-quality_started)*1000
                 return ScanResult(True, corners=corners, homography=matrix, corrected_image=outputs["color"],
                                   grayscale_image=outputs["grayscale"], binary_image=outputs["binary"],
                                   processing_time_ms=(perf_counter()-started)*1000,
                                   debug_images={**debug, "clahe": outputs["clahe"], "otsu": outputs["otsu"]},
                                   detection_method=detection.method, confidence=detection.confidence,
                                   candidate_count=detection.candidate_count,
-                                  rejection_reasons=detection.rejection_reasons, diagnostics=detection.diagnostics)
+                                  rejection_reasons=detection.rejection_reasons, diagnostics=detection.diagnostics,
+                                  detection_result=detection, stage_runtimes_ms=runtimes, output_quality=quality)
             if detector != "baseline":
                 return ScanResult(False, "INVALID_DETECTOR", f"Unknown detector: {detector}")
             resized, gray, scale = preprocess(image, **self.config["preprocessing"])
@@ -111,4 +139,8 @@ class DocumentScanner:
                               debug_images={**debug, "clahe": outputs["clahe"], "otsu": outputs["otsu"]})
         except (ValueError, cv2.error) as exc:
             return ScanResult(False, "PROCESSING_ERROR", str(exc), processing_time_ms=(perf_counter()-started)*1000)
+        except Exception as exc:
+            if variant.upper().startswith(("A8","A9")):
+                return ScanResult(False, "INTERNAL_ERROR", str(exc), processing_time_ms=(perf_counter()-started)*1000)
+            raise
 

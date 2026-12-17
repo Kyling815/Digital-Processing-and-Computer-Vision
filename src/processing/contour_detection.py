@@ -90,6 +90,7 @@ def generate_document_candidates(binary: np.ndarray, min_area_ratio: float = 0.0
                 area_score = float(np.clip(abs(cv2.contourArea(points)) / (0.35 * image_area), 0, 1))
                 score = weights["area"]*area_score + weights["edge_support"]*edge_score + weights["geometry"]*geometry
                 accepted.append(DocumentCandidate(points, score, area_score, edge_score, 0.0, geometry, rank, 0.0, "min_area_rect"))
+                produced = True
         if not produced: rejections.append({"contour_rank": rank, "reason": "NO_VALID_QUADRILATERAL", "area_ratio": ratio})
     accepted.sort(key=lambda item: (-item.score, item.contour_rank, item.epsilon, item.source))
     return accepted, rejections

@@ -1,0 +1,8 @@
+# Tested release stack for Python 3.11 on Windows; artifacts used OpenCV 4.13.
+numpy==2.4.2
+opencv-python==4.13.0.92
+PyYAML==6.0.3
+pandas==3.0.0
+matplotlib==3.10.9
+streamlit==1.68.0
+pytest==8.3.4

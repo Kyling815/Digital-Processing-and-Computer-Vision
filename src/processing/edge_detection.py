@@ -46,14 +46,26 @@ def detect_edges(gray: np.ndarray, mode: str = "fixed", lower: int = 50, upper: 
                    "morph_kernel": kernel_size, "morph_iterations": morph_iterations, "use_clahe": use_clahe}
 
 
-def lab_b_foreground(image_bgr: np.ndarray, kernel_size: int = 9) -> np.ndarray:
+def lab_b_foreground(image_bgr: np.ndarray, kernel_size: int = 9, inverse: bool = True) -> np.ndarray:
     """Segment blue/yellow chroma; useful for white paper on warm SmartDoc surfaces."""
     channel = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2LAB)[:, :, 2]
     channel = cv2.GaussianBlur(channel, (7, 7), 0)
-    _, mask = cv2.threshold(channel, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    return _lab_b_mask_from_channel(channel,kernel_size,inverse)
+
+
+def _lab_b_mask_from_channel(channel: np.ndarray, kernel_size: int, inverse: bool) -> np.ndarray:
+    _, mask = cv2.threshold(channel, 0, 255, (cv2.THRESH_BINARY_INV if inverse else cv2.THRESH_BINARY) + cv2.THRESH_OTSU)
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
     mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel)
     return cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+
+
+def lab_b_polarity_masks(image_bgr: np.ndarray, kernel_size: int = 9) -> dict[str,np.ndarray]:
+    """Compute both historical polarity masks from one cached Lab channel."""
+    channel=cv2.cvtColor(image_bgr,cv2.COLOR_BGR2LAB)[:,:,2]
+    channel=cv2.GaussianBlur(channel,(7,7),0)
+    return {'inverse':_lab_b_mask_from_channel(channel,kernel_size,True),
+            'normal':_lab_b_mask_from_channel(channel,kernel_size,False)}
 
 
 def canny_edges(gray: np.ndarray, lower: int = 50, upper: int = 150, morph_kernel: int = 5) -> np.ndarray:

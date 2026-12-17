@@ -33,6 +33,12 @@ class ImprovedDocumentDetector:
 
     def detect(self, image: np.ndarray, variant: str = "A7") -> DetectionResult:
         started = perf_counter()
+        if variant.upper() in {"A9-D", "A9-S", "A9-E"}:
+            from .document_aware import detect_a9
+            return detect_a9(image, self.config, variant.upper())
+        if variant.upper() in {"A8-Q", "A8-R"}:
+            from .quality_aware import detect_a8
+            return detect_a8(image, self.config, variant.upper())
         resized, gray, scale = preprocess(image, **self.config["preprocessing"])
         debug = {"resized": resized, "preprocessed_gray": gray}
         variant = variant.upper()

@@ -34,4 +34,11 @@ improvement_v2:
     max_parallel_pairs: 40
     max_hypotheses: 800
     time_budget_ms: 150.0
+a8:
+  weights: {edge: 0.40, contrast: 0.25, geometry: 0.20, area: 0.15}
+  accept_threshold: 0.70
+  minimum_quality_threshold: 0.50
+  replacement_margin: 0.02
+  ambiguity_margin: 0.0
+  dedup_iou: 0.95
 

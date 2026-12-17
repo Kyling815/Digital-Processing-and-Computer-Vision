@@ -30,6 +30,18 @@ def _angle_distance(first: float, second: float) -> float:
     return min(distance, np.pi - distance)
 
 
+def axial_mean(first: float, second: float) -> float:
+    """Mean of undirected line-normal angles modulo pi."""
+    return float((0.5 * np.arctan2(np.sin(2*first)+np.sin(2*second),
+                                   np.cos(2*first)+np.cos(2*second))) % np.pi)
+
+
+def aligned_rho_distance(first: tuple[float,float], second: tuple[float,float]) -> float:
+    """Compare offsets after aligning equivalent line-normal directions."""
+    rho2 = -second[0] if np.cos(first[1]-second[1]) < 0 else second[0]
+    return abs(first[0]-rho2)
+
+
 def _support(points: np.ndarray, distance: np.ndarray, tolerance: float = 3.0) -> float:
     values = []
     for start, end in zip(points, np.roll(points, -1, axis=0)):
@@ -42,7 +54,7 @@ def _support(points: np.ndarray, distance: np.ndarray, tolerance: float = 3.0) -
 
 def hough_document_candidates(edge_map: np.ndarray, max_lines: int = 35, max_parallel_pairs: int = 40,
                               max_hypotheses: int = 800, time_budget_ms: float = 150.0,
-                              min_area_ratio: float = 0.035) -> tuple[list[HoughCandidate], dict]:
+                              min_area_ratio: float = 0.035, axial_geometry: bool = False) -> tuple[list[HoughCandidate], dict]:
     """Bounded standard-Hough fallback; confidence is a heuristic score, not probability."""
     started = perf_counter(); h, w = edge_map.shape
     detected = cv2.HoughLines(edge_map, 1, np.pi / 180, threshold=max(45, int(0.045 * max(h, w))))
@@ -53,17 +65,18 @@ def hough_document_candidates(edge_map: np.ndarray, max_lines: int = 35, max_par
     for i, first in enumerate(lines):
         for j in range(i + 1, len(lines)):
             second = lines[j]
-            if _angle_distance(first[1], second[1]) < np.deg2rad(18) and abs(first[0] - second[0]) > 0.07 * min(h, w):
+            separation = aligned_rho_distance(first, second) if axial_geometry else abs(first[0] - second[0])
+            if _angle_distance(first[1], second[1]) < np.deg2rad(18) and separation > 0.07 * min(h, w):
                 pairs.append((first, second, i + j))
     pairs = sorted(pairs, key=lambda item: item[2])[:max_parallel_pairs]
     distance = cv2.distanceTransform(cv2.bitwise_not(edge_map), cv2.DIST_L2, 3)
     candidates: list[HoughCandidate] = []; tested = 0; timed_out = False
     for first_index, first_pair in enumerate(pairs):
-        mean_first = (first_pair[0][1] + first_pair[1][1]) / 2
+        mean_first = axial_mean(first_pair[0][1], first_pair[1][1]) if axial_geometry else (first_pair[0][1] + first_pair[1][1]) / 2
         for second_pair in pairs[first_index + 1:]:
             if tested >= max_hypotheses or (perf_counter() - started) * 1000 > time_budget_ms:
                 timed_out = True; break
-            mean_second = (second_pair[0][1] + second_pair[1][1]) / 2
+            mean_second = axial_mean(second_pair[0][1], second_pair[1][1]) if axial_geometry else (second_pair[0][1] + second_pair[1][1]) / 2
             if _angle_distance(mean_first, mean_second) < np.deg2rad(40): continue
             intersections = [line_intersection(first_pair[a], second_pair[b]) for a, b in ((0, 0), (0, 1), (1, 1), (1, 0))]
             tested += 1
